@@ -1,6 +1,7 @@
 """
 EBook Translation Core Functionality Module
 """
+import os
 import traceback
 
 from .epub_handler import EBookHandler
@@ -20,7 +21,9 @@ class EBookTranslator:
                       debug=False, resume=True, dst_lang='Chinese'):
         """Translate EPUB file (supports resume from interruption)"""
         file_hash = self.ebook_handler.get_file_hash(input_path)[:8]
-        progress_file = f'/tmp/epub_trans_progress_{file_hash}.json'
+        # Save progress file in the same directory as output file
+        output_dir = os.path.dirname(output_path) or '.'
+        progress_file = os.path.join(output_dir, f'epub_trans_progress_{file_hash}.json')
         progress_mgr = ProgressManager(progress_file)
         
         book = self.ebook_handler.read_epub(input_path)

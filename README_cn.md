@@ -30,7 +30,7 @@ pip install -r requirements.txt
 
 ### 2. 配置
 
-复制 `.env.example` 为 `.env` 并填入你的 API Key：
+复制 `env.example` 为 `.env` 并填入你的 API Key：
 
 ```bash
 cp .env.example .env
@@ -69,7 +69,7 @@ python translate.py -i book.epub -o book_zh.epub --no-resume
 | `-i, --input` | 输入 EPUB 文件（必需） | - |
 | `-o, --output` | 输出 EPUB 文件 | `{input}_zh.epub` |
 | `--test` | 仅测试，计算费用 | - |
-| `--block-size` | 每次翻译的 token 块大小 | `1024` |
+| `--block-size` | 每次翻译的 token 块大小 | `4096` |
 | `--no-resume` | 从头开始（不使用断点续传） | - |
 | `--debug` | 显示详细调试信息 | - |
 
@@ -117,7 +117,7 @@ A: 取决于书的大小和模型速度。200页小说约需 10-30 分钟。
 A: 直接再次运行相同命令，会自动从中断处继续。
 
 **Q: 如何从头重新翻译？**  
-A: 使用 `--no-resume` 参数或删除进度文件 `/tmp/epub_trans_progress_*.json`
+A: 使用 `--no-resume` 参数或删除进度文件 `epub_trans_progress_*.json`
 
 **Q: 翻译质量不满意？**  
 A: 尝试使用更强模型（如 gpt-4）或调整 `--block-size` 参数。

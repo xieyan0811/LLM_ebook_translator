@@ -35,7 +35,7 @@ pip install -r requirements.txt
 Copy `.env.example` to `.env` and fill in your API Key:
 
 ```bash
-cp .env.example .env
+cp env.example .env
 # Edit .env file and fill in your API Key
 ```
 
@@ -71,7 +71,7 @@ python translate.py -i book.epub -o book_translated.epub --no-resume
 | `-i, --input` | Input EPUB file (required) | - |
 | `-o, --output` | Output EPUB file | `{input}_zh.epub` |
 | `--test` | Test mode only, calculate costs | - |
-| `--block-size` | Token block size per translation | `1024` |
+| `--block-size` | Token block size per translation | `4096` |
 | `--no-resume` | Start from scratch (no resume) | - |
 | `--debug` | Display detailed debug information | - |
 
@@ -119,7 +119,7 @@ A: Depends on book size and model speed. A 200-page novel takes approximately 10
 A: Simply run the same command again, it will automatically continue from where it stopped.
 
 **Q: How to restart translation from scratch?**  
-A: Use `--no-resume` parameter or delete progress file `/tmp/epub_trans_progress_*.json`
+A: Use `--no-resume` parameter or delete progress file `epub_trans_progress_*.json`
 
 **Q: Translation quality not satisfactory?**  
 A: Try using a stronger model (e.g., gpt-4) or adjust `--block-size` parameter.
