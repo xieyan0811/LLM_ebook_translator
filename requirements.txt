@@ -1,0 +1,8 @@
+ebooklib>=0.18
+beautifulsoup4>=4.12.0
+openai>=1.0.0
+tiktoken>=0.5.0
+langdetect>=1.0.9
+iso639>=0.1.4
+python-dotenv>=1.0.0
+lxml>=4.9.0
