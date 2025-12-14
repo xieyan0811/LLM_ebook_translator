@@ -116,15 +116,15 @@ class EBookTranslator:
                     
                     content = item.get_content().decode('utf-8', errors='ignore')
                     
-                    # Translate HTML content
-                    def translate_func(text):
-                        return self.llm_translator.translate_blocks(
-                            text, src_lang, dst_lang=dst_lang,
-                            block_size=block_size, debug=debug
-                        )
+                    # Set translation parameters on llm_translator
+                    self.llm_translator.src_lang = src_lang
+                    self.llm_translator.dst_lang = dst_lang
+                    self.llm_translator.block_size = block_size
+                    self.llm_translator.debug = debug
                     
+                    # Translate HTML content
                     translated_content = self.ebook_handler.translate_html_content(
-                        content, translate_func
+                        content, self.llm_translator
                     )
                     
                     # Create new item

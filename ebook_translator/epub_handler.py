@@ -156,41 +156,122 @@ class EBookHandler:
         
         epub.write_epub(output_path, book)
     
-    def translate_html_content(self, html_content, translate_func):
+    def translate_html_content(self, html_content, llm_translator, debug=False):
         """
-        Translate HTML content while preserving HTML structure
+        Translate HTML content by paragraphs while preserving HTML structure
+        
+        Strategy: Find top-level paragraph elements only (not nested ones),
+        to avoid replacing parent elements that contain child elements.
+        
+        First tries JSON-based batch translation for better efficiency.
+        Falls back to element-by-element translation if JSON fails.
         
         Args:
             html_content: HTML content string
-            translate_func: Function that takes text and returns translated text
+            llm_translator: LLMTranslator instance with src_lang, dst_lang, block_size, debug settings
         
         Returns:
             Translated HTML content
         """
         soup = BeautifulSoup(html_content, 'html.parser')
         
-        text_blocks = []
-        for element in soup.find_all(text=True):
-            if element.parent.name not in ['script', 'style']:
-                text = element.strip()
-                if text and len(text) > 5:
-                    text_blocks.append(element)
+        # Target elements: paragraphs and headers (typically leaf nodes)
+        # These are the actual content containers
+        target_tags = ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li']
         
-        if not text_blocks:
+        # Find ALL target elements (including nested ones)
+        all_elements = soup.find_all(target_tags)
+        
+        # Filter: only keep elements that are direct children of main content areas
+        # Avoid processing elements that are children of other target elements
+        valid_elements = []
+        for elem in all_elements:
+            # Check if parent is also a target element (if so, skip - it's nested)
+            parent = elem.parent
+            is_nested = False
+            while parent and parent.name and parent.name != '[document]':
+                if parent.name in target_tags:
+                    is_nested = True
+                    break
+                parent = parent.parent
+            
+            if not is_nested:
+                text = elem.get_text(strip=True)
+                if text and len(text) > 10:  # Only translate meaningful content
+                    valid_elements.append((elem, text))
+        
+        if not valid_elements:
+            # Fallback: translate entire body if no valid paragraph elements found
+            text = soup.get_text()
+            if len(text.strip()) > 10:
+                translated = llm_translator.translate_blocks(text)
+                return translated
             return html_content
         
-        # Join all text with separator
-        all_text = '\n---\n'.join([elem.strip() for elem in text_blocks])
+        # Print debug info
+        print(f'Found {len(valid_elements)} content blocks to translate')
+        if debug:
+            for idx, (elem, text) in enumerate(valid_elements):
+                demo = text[:40].replace("\n", " ")
+                print(f'Block {idx+1}/{len(valid_elements)}, len {len(text)}: {demo}...')
         
-        # Translate
-        translated_text = translate_func(all_text)
+        # Try JSON-based batch translation if available
+        if hasattr(llm_translator, 'src_lang') and llm_translator.src_lang:
+            print('\nAttempting JSON-based batch translation...')
+            try:
+                # Prepare JSON input with unique IDs for matching
+                json_elements = [
+                    {'index': idx, 'text': original_text}
+                    for idx, (_, original_text) in enumerate(valid_elements)
+                ]
+                
+                # Call JSON translation method
+                success, translated_elements = llm_translator.translate_json_elements(
+                    json_elements, debug=llm_translator.debug
+                )
+                
+                if success and len(translated_elements) == len(valid_elements):
+                    print(f'JSON translation successful, applying {len(translated_elements)} translations')
+                    translated_count = 0
+                    
+                    # Create a mapping from index to translated text
+                    trans_map = {elem['index']: elem.get('text', '') for elem in translated_elements}
+                    
+                    # Apply translations using the mapping
+                    for idx, (elem, _) in enumerate(valid_elements):
+                        translated_text = trans_map.get(idx)
+                        if translated_text:
+                            try:
+                                # Clear the element and set new content
+                                elem.clear()
+                                elem.string = translated_text
+                                translated_count += 1
+                            except Exception as e:
+                                print(f'Error applying translation to block {idx}: {e}')
+                    
+                    print(f'Successfully applied {translated_count}/{len(valid_elements)} JSON translations')
+                    return str(soup)
+                else:
+                    print(f'JSON translation validation failed (success={success}, count mismatch: {len(translated_elements)} != {len(valid_elements)})')
+                    print('Falling back to element-by-element translation...')
+            except Exception as e:
+                print(f'JSON translation error: {e}')
+                print('Falling back to element-by-element translation...')
         
-        # Split back
-        translated_blocks = translated_text.split('\n---\n')
+        # Fallback: Translate each element individually
+        print('\nUsing element-by-element translation...')
+        translated_count = 0
+        for elem, original_text in valid_elements:
+            try:
+                translated_text = llm_translator.translate_blocks(original_text)
+                if translated_text:
+                    # Clear the element and set new content
+                    elem.clear()
+                    elem.string = translated_text
+                    translated_count += 1
+            except Exception as e:
+                print(f'Error translating block: {e}')
+                # Keep original on error
         
-        # Replace original text with translated text
-        for i, element in enumerate(text_blocks):
-            if i < len(translated_blocks):
-                element.replace_with(translated_blocks[i])
-        
+        print(f'Successfully translated {translated_count}/{len(valid_elements)} blocks')
         return str(soup)
