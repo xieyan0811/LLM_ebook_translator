@@ -37,16 +37,47 @@ class EBookHandler:
     def extract_text_from_html(self, html_content):
         """Extract text content from HTML"""
         soup = BeautifulSoup(html_content, 'html.parser')
+
+        # Debug: Check paragraph count before merge
+        p_count_before = len(soup.find_all('p'))
+        #print(f"DEBUG: Paragraphs before merge: {p_count_before}")
+        
+        # Preprocess: Fix fragmented paragraphs from PDF conversion
+        self._merge_fragmented_text(soup)
+
+        # Debug: Check paragraph count after merge
+        p_count_after = len(soup.find_all('p'))
+        #print(f"DEBUG: Paragraphs after merge: {p_count_after} (Merged: {p_count_before - p_count_after})")
         
         for script in soup(["script", "style"]):
             script.decompose()
         
-        text = soup.get_text()
-        lines = (line.strip() for line in text.splitlines())
-        chunks = (phrase.strip() for line in lines for phrase in line.split("  "))
-        text = '\n'.join(chunk for chunk in chunks if chunk)
+        # Instead of flattening text, we extract by blocks to preserve the merged paragraphs
+        # Identify block elements that contain text
+        target_tags = ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'div']
+        extracted_lines = []
         
-        return text
+        # Use find_all to get elements in document order
+        for element in soup.find_all(target_tags):
+            # Optimization: Skip elements that are purely containers for other target tags
+            # e.g. If a <div> contains <p>s, we process the <p>s, not the <div>
+            if element.name in ['div', 'li'] and element.find(target_tags):
+                continue
+                
+            # Get text for this block, normalizing whitespace
+            # This turns: "High \n Lower \n Baseline." into "High Lower Baseline."
+            text = " ".join(element.get_text().split())
+            
+            if text:
+                extracted_lines.append(text)
+        
+        # Fallback: if no block structure found, use simple text extraction
+        if not extracted_lines:
+            text = soup.get_text()
+            lines = (line.strip() for line in text.splitlines())
+            return '\n'.join(line for line in lines if line)
+            
+        return '\n'.join(extracted_lines)
     
     def get_document_items(self, book):
         """Get all document items from EPUB book"""
@@ -156,6 +187,65 @@ class EBookHandler:
         
         epub.write_epub(output_path, book)
     
+    def _merge_fragmented_text(self, soup):
+        """
+        Merge fragmented paragraphs (PDF artifacts).
+        Heuristic: If a paragraph doesn't end with sentence-ending punctuation,
+        merge it with the next paragraph.
+        """
+        ps = soup.find_all('p')
+        if not ps:
+            return
+            
+        merged_count = 0
+        i = 0
+        
+        # Punctuation that indicates a sentence or meaningful block has ended
+        # Including quotes to avoid merging dialogue lines
+        sentence_endings = ('.', '?', '!', ':', ';', '。', '？', '！', '：', '；', '"', "'", '”', '’')
+
+        while i < len(ps) - 1:
+            curr_p = ps[i]
+            next_p = ps[i + 1]
+            
+            # Check adjacency in DOM (ignoring whitespace text nodes)
+            is_adjacent = False
+            s = curr_p.next_sibling
+            while s:
+                if s is next_p:
+                    is_adjacent = True
+                    break
+                if isinstance(s, str) and not s.strip():
+                    s = s.next_sibling
+                else:
+                    break
+            
+            if not is_adjacent:
+                i += 1
+                continue
+                
+            text = curr_p.get_text(strip=True)
+            
+            # Merge condition: Text is empty OR does not end with sentence punctuation
+            # This catches "Word" "Word" "Sentence." patterns
+            if not text or not text.endswith(sentence_endings):
+                # Ensure a space separator
+                curr_p.append(' ')
+                
+                # Move contents from next_p to curr_p
+                for content in list(next_p.contents):
+                    curr_p.append(content)
+                
+                next_p.decompose()
+                ps.pop(i + 1) # Remove from our processing list
+                merged_count += 1
+                # Don't increment i, so we can check if the merged result needs to merge again
+            else:
+                i += 1
+        
+        if merged_count > 0:
+            print(f'Preprocessing: merged {merged_count} fragmented paragraph blocks')
+
     def translate_html_content(self, html_content, llm_translator, debug=False):
         """
         Translate HTML content by paragraphs while preserving HTML structure
@@ -174,6 +264,17 @@ class EBookHandler:
             Translated HTML content
         """
         soup = BeautifulSoup(html_content, 'html.parser')
+
+        # Debug: Check paragraph count before merge
+        p_count_before = len(soup.find_all('p'))
+        #print(f"DEBUG: Paragraphs before merge: {p_count_before}")
+        
+        # Preprocess: Fix fragmented paragraphs from PDF conversion
+        self._merge_fragmented_text(soup)
+
+        # Debug: Check paragraph count after merge
+        p_count_after = len(soup.find_all('p'))
+        #print(f"DEBUG: Paragraphs after merge: {p_count_after} (Merged: {p_count_before - p_count_after})")
         
         # Target elements: paragraphs and headers (typically leaf nodes)
         # These are the actual content containers
